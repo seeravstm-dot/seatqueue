@@ -1,0 +1,67 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeatQueue · Демо</title><style>
+:root{color-scheme:dark;--muted:#9cb3c5;--blue:#70c6eb;--panel:#142432}*{box-sizing:border-box}
+body{margin:0;background:#0c1721;color:#f1f8fd;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1040px,94%);margin:3rem auto}h1{font-size:3rem;line-height:1;margin:0.4em 0}h2{margin-top:0}
+small,p{color:var(--muted)}.tag{color:var(--blue);font-weight:bold;letter-spacing:0.12em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.8em;margin:1.3em 0}
+.card,section{background:var(--panel);border:1px solid #294253;border-radius:10px;padding:1em}
+.layout{display:grid;grid-template-columns:1.15fr 1fr;gap:0.8em}section{margin-bottom:0.8em}
+button,input,select{font:inherit;padding:.55em;border-radius:6px;border:1px solid #547083;background:#0c1721;color:inherit}
+button{cursor:pointer}button.primary{background:#a8def2;color:#0c1721;font-weight:700}
+label,input,select{display:block;width:100%}label{margin:.75em 0}.buttons{display:flex;gap:.4em;flex-wrap:wrap}
+#status{min-height:2.8em;color:var(--blue)}li{overflow-wrap:anywhere}.card strong{display:block;font-size:1.55em}
+@media(max-width:690px){.layout{grid-template-columns:1fr}}
+</style><main>
+<div class="tag">PYTHON + SQLITE / ЛОКАЛЬНОЕ ДЕМО</div><h1>SeatQueue</h1>
+<p>Учебные группы с ограниченными местами. Повтор команды не создаёт вторую запись; при отмене место получает первый в очереди.</p>
+<div id="cards" class="cards"></div>
+<div class="layout"><div><section><h2>Запись и отмена</h2>
+<label>Группа<select id="session"></select></label>
+<label>Участник<input id="person" placeholder="Например, Тест-1" maxlength="80"></label>
+<div class="buttons"><button id="book" class="primary">Записать</button><button id="cancel">Отменить запись</button><button id="retry" disabled>Повторить запрос</button></div>
+<div id="status" aria-live="polite"></div><small>Используй только вымышленные данные. Отправки в Telegram нет.</small>
+</section><section><h2>Участники выбранной группы</h2><ol id="people"></ol></section></div>
+<section><h2>Журнал событий</h2><ol id="events"></ol></section></div></main>
+<script>
+const by=id=>document.getElementById(id);
+const titles={booked:'Записан',waiting:'В очереди',cancelled:'Отменено',not_booked:'Нет записи',promoted:'Переведён из очереди'};
+let current=null,last=null,busy=false;
+function item(list,str){const li=document.createElement('li');li.textContent=str;by(list).append(li)}
+function render(data){
+ const prev=by('session').value;by('session').replaceChildren();by('cards').replaceChildren();
+ for(const s of data.sessions){
+   const option=document.createElement('option');option.value=s.id;option.textContent=s.id;by('session').append(option);
+   const card=document.createElement('div');card.className='card';const name=document.createElement('strong');
+   const seats=data.seats.filter(c=>c.session_id===s.id);
+   name.textContent=s.id;card.append(name,document.createTextNode(seats.filter(c=>c.state==='booked').length+' / '+s.capacity+' мест · очередь '+seats.filter(c=>c.state==='waiting').length));by('cards').append(card);
+ }
+ if([...by('session').options].some(o=>o.value===prev))by('session').value=prev;
+ people();by('events').replaceChildren();
+ for(const e of data.events)item('events','#'+e.event_id+' · '+e.session_id+' · '+e.participant+' · '+titles[e.event_type]);
+}
+function people(){
+ by('people').replaceChildren();
+ if(!current)return;
+ for(const a of current.seats.filter(c=>c.session_id===by('session').value&&c.state!=='cancelled'))item('people',a.participant+' · '+titles[a.state]);
+}
+async function refresh(){const res=await fetch('/state');if(!res.ok)throw Error('Не удалось загрузить состояние');current=await res.json();render(current)}
+async function run(action){
+ if(busy)return;
+ const participant=by('person').value.trim();
+ const replay=action==='retry',session=by('session').value;
+ if(!replay&&!participant){by('status').textContent='Укажи имя участника';return}
+ const req=replay?last:{id:crypto.randomUUID(),action,session,participant};
+ if(!req)return;
+ if(!replay)last=req;
+ busy=true;by('retry').disabled=true;
+ try{
+   const res=await fetch('/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});
+   const response=await res.json();if(!res.ok)throw Error(response.error);
+   by('status').textContent=(replay?'Повтор: ':'')+titles[response.state]+(response.promoted?' · Место получил: '+response.promoted:'');
+   await refresh();
+ }catch(e){by('status').textContent=e.message}finally{busy=false;by('retry').disabled=!last}
+}
+by('session').addEventListener('change',people);['book','cancel','retry'].forEach(a=>by(a).addEventListener('click',()=>run(a)));
+refresh().catch(e=>by('status').textContent=e.message);
+</script></html>
