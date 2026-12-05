@@ -1,10 +1,11 @@
 """Local training demo. Do not expose this unauthenticated web server."""
-from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
 import json
-from pathlib import Path
 import sqlite3
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
 from seatqueue import apply, create_session, initialize
 
 PAGE=Path(__file__).with_name("dashboard.html")
