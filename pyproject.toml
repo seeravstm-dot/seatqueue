@@ -1,0 +1,19 @@
+[project]
+name = "seatqueue"
+version = "0.2.0"
+description = "Booking with a waitlist: one atomic command, idempotent retries, FIFO promotion"
+requires-python = ">=3.11"
+# No dependencies. SQLite and http.server are in the standard library, and a
+# booking core is exactly the kind of thing that should not need more.
+dependencies = []
+
+[tool.ruff]
+line-length = 160
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# The core is written in a deliberately compact style: one statement per
+# line is not always the clearest way to express a short guard, and the
+# SQL reads better unwrapped. These two rules fight that for no gain.
+ignore = ["E701", "E731"]

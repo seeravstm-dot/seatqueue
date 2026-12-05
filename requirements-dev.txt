@@ -1,0 +1,2 @@
+# The project itself has no dependencies - standard library only.
+ruff>=0.5
