@@ -3,12 +3,18 @@ import pathlib
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
+
 import seatqueue as s
+
 
 class BookingTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        # Registered after the directory, so it runs before it: pooled
+        # connections hold the file open and Windows will not delete it.
+        self.addCleanup(s.close_all)
         self.db=pathlib.Path(self.tmp.name)/"test.db"
         s.initialize(self.db)
         s.create_session(self.db,"class",1)
@@ -26,7 +32,7 @@ class BookingTests(unittest.TestCase):
         first=self.run_cmd(1,"book","a")
         self.run_cmd(2,"cancel","a")
         self.assertEqual(first,self.run_cmd(1,"book","a"))
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(2,db.execute("SELECT count(*) FROM outbox").fetchone()[0])
             self.assertEqual("cancelled",db.execute("SELECT state FROM seats").fetchone()[0])
     def test_conflicting_key(self):
@@ -41,16 +47,16 @@ class BookingTests(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(16) as pool:
             states=list(pool.map(lambda _:self.run_cmd(1,"book","a")["state"],range(64)))
         self.assertEqual(["booked"]*64,states)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(1,db.execute("SELECT count(*) FROM outbox").fetchone()[0])
     def test_atomicity(self):
         self.run_cmd(1,"book","a")
         self.run_cmd(2,"book","b")
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("CREATE TRIGGER fail BEFORE INSERT ON outbox WHEN NEW.event_type = 'promoted' BEGIN SELECT RAISE(ABORT,'forced failure'); END")
         with self.assertRaises(sqlite3.IntegrityError):
             self.run_cmd(3,"cancel","a")
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual([("a","booked"),("b","waiting")],db.execute("SELECT participant,state FROM seats ORDER BY seq").fetchall())
             self.assertEqual(2,db.execute("SELECT count(*) FROM outbox").fetchone()[0])
             self.assertEqual(2,db.execute("SELECT count(*) FROM commands").fetchone()[0])

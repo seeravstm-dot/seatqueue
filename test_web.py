@@ -1,13 +1,14 @@
 import json
-from contextlib import closing
+import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-import unittest
 from urllib import request
+
 import app
 import seatqueue as s
+
 
 class WebSmoke(unittest.TestCase):
     def test_booking_cancel_retry(self):
@@ -38,6 +39,10 @@ class WebSmoke(unittest.TestCase):
                 finally:
                     server.shutdown()
                     worker.join()
+                    # The request handler threads each hold a pooled
+                    # connection; the temp directory cannot be removed while
+                    # they are open.
+                    s.close_all()
 
 if __name__=='__main__':
     unittest.main()
